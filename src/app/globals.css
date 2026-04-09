@@ -1,26 +1,121 @@
 @import "tailwindcss";
 
 :root {
-  --background: #ffffff;
-  --foreground: #171717;
+  --bg: #f6f2ea;
+  --ink: #121417;
+  --accent: #ff6a3d;
+  --accent-2: #2f6df6;
+  --accent-3: #00b894;
+  --muted: #5f646d;
+  --card: rgba(255, 255, 255, 0.72);
+  --ring: rgba(18, 20, 23, 0.08);
+}
+
+.dark {
+  --bg: #0a0f16;
+  --ink: #edf1f7;
+  --accent: #ff8a5b;
+  --accent-2: #7aa6ff;
+  --accent-3: #53e3c2;
+  --muted: #a3abb8;
+  --card: rgba(10, 14, 20, 0.72);
+  --ring: rgba(237, 241, 247, 0.08);
 }
 
 @theme inline {
-  --color-background: var(--background);
-  --color-foreground: var(--foreground);
-  --font-sans: var(--font-geist-sans);
-  --font-mono: var(--font-geist-mono);
-}
-
-@media (prefers-color-scheme: dark) {
-  :root {
-    --background: #0a0a0a;
-    --foreground: #ededed;
-  }
+  --color-background: var(--bg);
+  --color-foreground: var(--ink);
+  --color-accent: var(--accent);
+  --color-accent-2: var(--accent-2);
+  --color-accent-3: var(--accent-3);
+  --color-muted: var(--muted);
+  --color-card: var(--card);
+  --color-ring: var(--ring);
+  --font-sans: var(--font-space);
+  --font-display: var(--font-fraunces);
 }
 
 body {
-  background: var(--background);
-  color: var(--foreground);
-  font-family: Arial, Helvetica, sans-serif;
+  background: radial-gradient(1200px 800px at 10% 10%, #fff6e9 0%, transparent 60%),
+    radial-gradient(900px 700px at 90% 20%, #e7f1ff 0%, transparent 60%),
+    radial-gradient(700px 600px at 50% 90%, #eafff5 0%, transparent 60%),
+    var(--bg);
+  color: var(--ink);
+  font-family: var(--font-space), system-ui, sans-serif;
+}
+
+.dark body {
+  background: radial-gradient(1200px 800px at 10% 10%, #1a2431 0%, transparent 60%),
+    radial-gradient(900px 700px at 90% 20%, #152036 0%, transparent 60%),
+    radial-gradient(700px 600px at 50% 90%, #0f1d1a 0%, transparent 60%),
+    var(--bg);
+}
+
+.glass {
+  background: var(--card);
+  border: 1px solid var(--ring);
+  box-shadow: 0 20px 60px rgba(18, 20, 23, 0.08);
+  backdrop-filter: blur(16px);
+}
+
+.mesh-ring {
+  background: conic-gradient(from 120deg, #ffb98f, #6db2ff, #86f0d6, #ffb98f);
+  filter: blur(24px);
+  opacity: 0.55;
+}
+
+.dark .mesh-ring {
+  background: conic-gradient(from 120deg, #ff7a59, #6c8dff, #3fd6b4, #ff7a59);
+  opacity: 0.35;
+}
+
+.dark .bg-white\/80 {
+  background-color: rgba(10, 14, 20, 0.78);
+}
+
+.dark .bg-white\/70 {
+  background-color: rgba(10, 14, 20, 0.68);
+}
+
+.dark .border-black\/5 {
+  border-color: rgba(237, 241, 247, 0.08);
+}
+
+.dark .border-black\/10 {
+  border-color: rgba(237, 241, 247, 0.14);
+}
+
+.text-shadow-soft {
+  text-shadow: 0 18px 36px rgba(18, 20, 23, 0.18);
+}
+
+@keyframes float {
+  0% {
+    transform: translateY(0);
+  }
+  50% {
+    transform: translateY(-12px);
+  }
+  100% {
+    transform: translateY(0);
+  }
+}
+
+@keyframes reveal {
+  0% {
+    opacity: 0;
+    transform: translateY(12px);
+  }
+  100% {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.animate-float {
+  animation: float 8s ease-in-out infinite;
+}
+
+.animate-reveal {
+  animation: reveal 0.6s ease both;
 }
