@@ -3,9 +3,14 @@
 import Link from "next/link";
 import { useState } from "react";
 import { useRouter } from "next/navigation";
-import { GoogleAuthProvider, createUserWithEmailAndPassword, signInWithPopup } from "firebase/auth";
-import { doc, serverTimestamp, setDoc } from "firebase/firestore";
-import { auth, db } from "@/lib/firebase";
+import {
+  GoogleAuthProvider,
+  createUserWithEmailAndPassword,
+  signInWithPopup,
+  updateProfile,
+} from "firebase/auth";
+import { auth } from "@/lib/firebase";
+import { ensureUserProfile, routeForRole } from "@/lib/auth-helpers";
 
 export default function JobSeekerSignupPage() {
   const router = useRouter();
@@ -17,16 +22,22 @@ export default function JobSeekerSignupPage() {
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(false);
 
-  const createProfile = async (userId: string, payload: Record<string, string>) => {
-    await setDoc(
-      doc(db, "users", userId),
-      {
-        role: "candidate",
-        createdAt: serverTimestamp(),
-        ...payload,
-      },
-      { merge: true }
-    );
+  if (typeof window !== "undefined") {
+    window.localStorage.setItem("referrixRoleHint", "candidate");
+  }
+
+  const mapAuthError = (err: unknown) => {
+    const errorCode = (err as { code?: string }).code ?? "";
+    switch (errorCode) {
+      case "auth/email-already-in-use":
+        return "Email is already in use. Try logging in.";
+      case "auth/weak-password":
+        return "Password is too weak. Use at least 6 characters.";
+      case "auth/invalid-email":
+        return "Invalid email address.";
+      default:
+        return errorCode || "Unable to create account. Check your details and try again.";
+    }
   };
 
   const handleEmailSignup = async (event: React.FormEvent<HTMLFormElement>) => {
@@ -35,15 +46,17 @@ export default function JobSeekerSignupPage() {
     setLoading(true);
     try {
       const result = await createUserWithEmailAndPassword(auth, email, password);
-      await createProfile(result.user.uid, {
+      await updateProfile(result.user, { displayName: fullName });
+      const role = await ensureUserProfile(result.user, "candidate", {
         fullName,
         email,
         targetRole,
         skills,
       });
-      router.push("/dashboard");
+      await (auth as any).authStateReady?.();
+      router.replace(routeForRole(role));
     } catch (err) {
-      setError("Unable to create account. Check your details and try again.");
+      setError(mapAuthError(err));
     } finally {
       setLoading(false);
     }
@@ -54,16 +67,18 @@ export default function JobSeekerSignupPage() {
     setLoading(true);
     try {
       const provider = new GoogleAuthProvider();
+      provider.setCustomParameters({ prompt: "select_account" });
       const result = await signInWithPopup(auth, provider);
-      await createProfile(result.user.uid, {
+      const role = await ensureUserProfile(result.user, "candidate", {
         fullName: result.user.displayName ?? "",
         email: result.user.email ?? "",
         targetRole,
         skills,
       });
-      router.push("/dashboard");
+      await (auth as any).authStateReady?.();
+      router.replace(routeForRole(role));
     } catch (err) {
-      setError("Google sign-up failed. Try again.");
+      setError(mapAuthError(err));
     } finally {
       setLoading(false);
     }

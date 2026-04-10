@@ -1,5 +1,10 @@
+"use client";
+
 import Link from "next/link";
+import { useEffect } from "react";
+import { useRouter } from "next/navigation";
 import ThemeToggle from "@/components/theme-toggle";
+import { useAuth } from "@/lib/auth-context";
 
 const navItems = [
   { href: "/dashboard", label: "Dashboard" },
@@ -13,6 +18,27 @@ const navItems = [
 export default function AppLayout({
   children,
 }: Readonly<{ children: React.ReactNode }>) {
+  const { user, loading } = useAuth();
+  const router = useRouter();
+
+  useEffect(() => {
+    if (!loading && !user) {
+      router.replace("/login");
+    }
+  }, [loading, user, router]);
+
+  if (loading || !user) {
+    return (
+      <div className="min-h-screen bg-background text-foreground">
+        <div className="mx-auto flex w-full max-w-6xl items-center justify-center px-6 py-24">
+          <div className="glass rounded-3xl p-8 text-sm text-muted">
+            Loading your workspace...
+          </div>
+        </div>
+      </div>
+    );
+  }
+
   return (
     <div className="min-h-screen bg-background text-foreground">
       <header className="sticky top-0 z-20 border-b border-black/5 bg-white/80 backdrop-blur dark:bg-black/60">

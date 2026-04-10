@@ -125,7 +125,7 @@ export default function Home() {
                   Launch your profile
                 </Link>
                 <Link
-                  href="/dashboard"
+                  href="/login"
                   className="rounded-full border border-black/10 px-6 py-3 text-sm font-semibold text-foreground"
                 >
                   View the product

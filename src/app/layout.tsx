@@ -29,6 +29,7 @@ export default function RootLayout({
       lang="en"
       className={`${spaceGrotesk.variable} ${fraunces.variable} h-full scroll-smooth antialiased`}
       suppressHydrationWarning
+      data-scroll-behavior="smooth"
     >
       <body className="min-h-full bg-background text-foreground flex flex-col">
         <Providers>{children}</Providers>

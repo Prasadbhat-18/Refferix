@@ -1,0 +1,104 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Helper functions
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function isParticipant(participantIds) {
+      return isSignedIn() && request.auth.uid in participantIds;
+    }
+
+    function getUserRole() {
+      // If the user profile doc doesn't exist yet, role resolves to null.
+      return get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role;
+    }
+
+    function isCandidate() {
+      return isSignedIn() && getUserRole() == "candidate";
+    }
+
+    function isEmployer() {
+      // Support legacy/alternate role values so older accounts don't get permission-denied.
+      return isSignedIn() && (getUserRole() in ["employee", "employer", "recruiter", "admin"]);
+    }
+
+    // User profiles
+    // - Read: any signed-in user (employers need to view candidate profiles during review)
+    // - Write: owner only
+    match /users/{userId} {
+      allow read: if isSignedIn();
+      allow create: if isSignedIn() && request.auth.uid == userId;
+      allow update: if isOwner(userId);
+      allow delete: if false;
+    }
+
+    // Job requests - candidates create, all signed-in read, employers can accept/reject
+    match /jobRequests/{requestId} {
+      allow read: if isSignedIn();
+      allow create: if isCandidate() && request.resource.data.candidateId == request.auth.uid;
+      allow update: if isSignedIn() && (
+        (isCandidate() && resource.data.candidateId == request.auth.uid) ||
+        (isEmployer() && resource.data.status == "open")
+      );
+      allow delete: if false;
+    }
+
+    // Job offers - employers create and manage
+    match /jobOffers/{offerId} {
+      allow read: if isSignedIn();
+      allow create: if isEmployer() && request.resource.data.employerId == request.auth.uid;
+      allow update: if isEmployer() && resource.data.employerId == request.auth.uid;
+      allow delete: if false;
+    }
+
+    // Referrals - only participants can read/update
+    match /referrals/{referralId} {
+      // Participants can read their own referrals; employers can read for admin monitoring.
+      allow read: if isParticipant(resource.data.participantIds) || isEmployer();
+      allow create: if isParticipant(request.resource.data.participantIds);
+      allow update: if isParticipant(resource.data.participantIds) || isEmployer();
+      allow delete: if false;
+    }
+
+    // Notifications - users see their own, any signed-in can create
+    match /notifications/{notificationId} {
+      allow read: if isSignedIn() && request.auth.uid == resource.data.userId;
+      allow create: if isSignedIn();
+      allow update: if isSignedIn() && request.auth.uid == resource.data.userId;
+      allow delete: if false;
+    }
+
+    // Matches - all signed-in can read/write
+    match /matches/{matchId} {
+      allow read: if isSignedIn();
+      allow create: if isSignedIn();
+      allow update: if isSignedIn();
+      allow delete: if false;
+    }
+
+    // Messages - only participants
+    match /messages/{messageId} {
+      allow read: if isParticipant(resource.data.participantIds);
+      allow create: if isParticipant(request.resource.data.participantIds);
+      allow update, delete: if false;
+    }
+
+    // Ratings - all signed-in
+    match /ratings/{ratingId} {
+      allow read, create: if isSignedIn();
+      allow update, delete: if false;
+    }
+
+    // Reports - admins only (if implemented)
+    match /reports/{reportId} {
+      // Used by the Admin page. Restrict to employers for now.
+      allow read, write: if isEmployer();
+    }
+  }
+}

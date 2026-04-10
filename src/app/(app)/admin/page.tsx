@@ -1,28 +1,134 @@
-import { mockLeaderboard } from "@/lib/mock-data";
+"use client";
 
-const metrics = [
-  { label: "Active users", value: "12,420" },
-  { label: "Referral requests", value: "1,284" },
-  { label: "Spam flagged", value: "32" },
-  { label: "Hires", value: "146" },
-];
+import { useEffect, useState } from "react";
+import { collection, doc, onSnapshot, query, where } from "firebase/firestore";
+import { db } from "@/lib/firebase";
+import { useAuth } from "@/lib/auth-context";
 
-const reports = [
-  {
-    id: "rep-1",
-    subject: "Suspicious outreach volume",
-    status: "Investigating",
-    date: "Apr 8, 2026",
-  },
-  {
-    id: "rep-2",
-    subject: "Inaccurate resume details",
-    status: "Resolved",
-    date: "Apr 6, 2026",
-  },
-];
+type ReportItem = {
+  id: string;
+  subject?: string;
+  status?: string;
+  createdAt?: { seconds?: number };
+};
+
+type Metric = { label: string; value: number };
+
+type UserProfile = {
+  role?: "candidate" | "employee";
+};
 
 export default function AdminPage() {
+  const { user } = useAuth();
+  const [metrics, setMetrics] = useState<Metric[]>([]);
+  const [reports, setReports] = useState<ReportItem[]>([]);
+  const [error, setError] = useState("");
+  const [role, setRole] = useState<UserProfile["role"]>("candidate");
+
+  useEffect(() => {
+    if (!user) {
+      setMetrics([]);
+      setReports([]);
+      return;
+    }
+
+    const unsubProfile = onSnapshot(
+      doc(db, "users", user.uid),
+      (snap) => {
+        const data = (snap.data() as UserProfile) ?? {};
+        setRole(data.role ?? "candidate");
+      },
+      (err) => {
+        console.error("Admin profile listener error:", err);
+        setError("Unable to load your profile. Check Firestore rules.");
+      }
+    );
+
+    return () => unsubProfile();
+  }, [user]);
+
+  useEffect(() => {
+    if (!user) {
+      return;
+    }
+
+    // Only employers can access admin monitoring queries.
+    if (role !== "employee") {
+      setMetrics([]);
+      setReports([]);
+      setError("Admin access is limited to employers.");
+      return;
+    }
+
+    let usersUnsub = () => {};
+    let referralsUnsub = () => {};
+    let reportsUnsub = () => {};
+
+    usersUnsub = onSnapshot(
+      collection(db, "users"),
+      (snapshot) => {
+        const activeUsers = snapshot.size;
+        setMetrics((prev) => {
+          const existing = new Map(prev.map((item) => [item.label, item.value]));
+          existing.set("Active users", activeUsers);
+          return Array.from(existing, ([label, value]) => ({ label, value }));
+        });
+      },
+      (err) => {
+        console.error("Admin users listener error:", err);
+        setError("Unable to load admin metrics. Check Firestore rules.");
+      }
+    );
+
+    referralsUnsub = onSnapshot(
+      collection(db, "referrals"),
+      (snapshot) => {
+        const totalReferrals = snapshot.size;
+        const hires = snapshot.docs.filter((docItem) => docItem.data().status === "hired").length;
+        setMetrics((prev) => {
+          const existing = new Map(prev.map((item) => [item.label, item.value]));
+          existing.set("Referral requests", totalReferrals);
+          existing.set("Hires", hires);
+          return Array.from(existing, ([label, value]) => ({ label, value }));
+        });
+      },
+      (err) => {
+        console.error("Admin referrals listener error:", err);
+        setError("Unable to load admin metrics. Check Firestore rules.");
+      }
+    );
+
+    const reportsQuery = query(collection(db, "reports"), where("status", "!=", ""));
+    reportsUnsub = onSnapshot(
+      reportsQuery,
+      (snapshot) => {
+        setReports(
+          snapshot.docs.map((docItem) => ({
+            ...(docItem.data() as ReportItem),
+            id: docItem.id,
+          }))
+        );
+        setMetrics((prev) => {
+          const existing = new Map(prev.map((item) => [item.label, item.value]));
+          existing.set("Spam flagged", snapshot.size);
+          return Array.from(existing, ([label, value]) => ({ label, value }));
+        });
+      },
+      (err) => {
+        console.error("Admin reports listener error:", err);
+        setError(
+          "Unable to load admin reports. Deploy updated Firestore rules (firestore.rules)."
+        );
+      }
+    );
+
+    return () => {
+      usersUnsub();
+      referralsUnsub();
+      reportsUnsub();
+    };
+  }, [role, user]);
+
   return (
     <div className="space-y-6">
       <section className="glass rounded-3xl p-8">
@@ -34,6 +140,8 @@ export default function AdminPage() {
           Manage users, review reports, and track referral health in real time.
         </p>
       </section>
+
+      {error ? <p className="text-sm text-red-500">{error}</p> : null}
 
       <section className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
         {metrics.map((metric) => (
@@ -50,39 +158,36 @@ export default function AdminPage() {
         <div className="glass rounded-3xl p-6">
           <h2 className="text-xl font-semibold">Recent reports</h2>
           <div className="mt-4 space-y-3">
-            {reports.map((report) => (
-              <div
-                key={report.id}
-                className="flex items-center justify-between rounded-2xl border border-black/5 bg-white/80 px-4 py-3"
-              >
-                <div>
-                  <p className="font-semibold text-foreground">{report.subject}</p>
-                  <p className="text-xs text-muted">{report.date}</p>
-                </div>
-                <span className="rounded-full bg-black/5 px-3 py-1 text-xs font-semibold text-muted">
-                  {report.status}
-                </span>
+            {reports.length === 0 ? (
+              <div className="rounded-2xl border border-black/5 bg-white/80 px-4 py-3 text-sm text-muted">
+                No reports yet.
               </div>
-            ))}
+            ) : (
+              reports.map((report) => (
+                <div
+                  key={report.id}
+                  className="flex items-center justify-between rounded-2xl border border-black/5 bg-white/80 px-4 py-3"
+                >
+                  <div>
+                    <p className="font-semibold text-foreground">{report.subject ?? "Report"}</p>
+                    <p className="text-xs text-muted">
+                      {report.createdAt?.seconds
+                        ? new Date(report.createdAt.seconds * 1000).toLocaleDateString()
+                        : ""}
+                    </p>
+                  </div>
+                  <span className="rounded-full bg-black/5 px-3 py-1 text-xs font-semibold text-muted">
+                    {report.status ?? "Open"}
+                  </span>
+                </div>
+              ))
+            )}
           </div>
         </div>
         <div className="glass rounded-3xl p-6">
           <h2 className="text-xl font-semibold">Top referrers</h2>
-          <div className="mt-4 space-y-3">
-            {mockLeaderboard.map((entry) => (
-              <div
-                key={entry.id}
-                className="flex items-center justify-between rounded-2xl border border-black/5 bg-white/80 px-4 py-3"
-              >
-                <div>
-                  <p className="font-semibold text-foreground">{entry.name}</p>
-                  <p className="text-xs text-muted">{entry.company}</p>
-                </div>
-                <span className="rounded-full bg-black px-3 py-1 text-xs font-semibold text-white">
-                  {entry.points} pts
-                </span>
-              </div>
-            ))}
+          <div className="mt-4 space-y-3 text-sm text-muted">
+            Leaderboard data will appear as referrals are completed.
           </div>
         </div>
       </section>

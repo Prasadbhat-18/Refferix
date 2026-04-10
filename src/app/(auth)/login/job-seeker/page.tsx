@@ -1,10 +1,17 @@
 "use client";
 
 import Link from "next/link";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
-import { GoogleAuthProvider, signInWithEmailAndPassword, signInWithPopup } from "firebase/auth";
+import {
+  GoogleAuthProvider,
+  signInWithEmailAndPassword,
+  signInWithPopup,
+  signInWithRedirect,
+  getRedirectResult,
+} from "firebase/auth";
 import { auth } from "@/lib/firebase";
+import { ensureUserProfile, routeForRole } from "@/lib/auth-helpers";
 
 export default function JobSeekerLoginPage() {
   const router = useRouter();
@@ -13,15 +20,58 @@ export default function JobSeekerLoginPage() {
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(false);
 
+  useEffect(() => {
+    if (typeof window !== "undefined") {
+      window.localStorage.setItem("referrixRoleHint", "candidate");
+    }
+
+    const handleRedirect = async () => {
+      try {
+        const result = await getRedirectResult(auth);
+        if (!result?.user) {
+          return;
+        }
+        const role = await ensureUserProfile(result.user, "candidate");
+        await (auth as any).authStateReady?.();
+        router.replace(routeForRole(role));
+      } catch (err) {
+        const errorCode = (err as { code?: string }).code;
+        if (errorCode) {
+          setError(errorCode);
+        }
+      }
+    };
+
+    handleRedirect();
+  }, [router]);
+
+  const mapAuthError = (err: unknown) => {
+    const errorCode = (err as { code?: string }).code ?? "";
+    switch (errorCode) {
+      case "auth/unauthorized-domain":
+        return "Unauthorized domain. Add localhost to Firebase Auth authorized domains.";
+      case "auth/popup-blocked":
+        return "Popup blocked. Allow popups or try again.";
+      case "auth/popup-closed-by-user":
+        return "Popup closed. Please try again.";
+      case "auth/invalid-credential":
+        return "Invalid credentials. Check email and password.";
+      default:
+        return errorCode || "Unable to sign in. Check your email and password.";
+    }
+  };
+
   const handleEmailLogin = async (event: React.FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     setError("");
     setLoading(true);
     try {
-      await signInWithEmailAndPassword(auth, email, password);
-      router.push("/dashboard");
+      const result = await signInWithEmailAndPassword(auth, email, password);
+      const role = await ensureUserProfile(result.user, "candidate");
+      await (auth as any).authStateReady?.();
+      router.replace(routeForRole(role));
     } catch (err) {
-      setError("Unable to sign in. Check your email and password.");
+      setError(mapAuthError(err));
     } finally {
       setLoading(false);
     }
@@ -32,10 +82,20 @@ export default function JobSeekerLoginPage() {
     setLoading(true);
     try {
       const provider = new GoogleAuthProvider();
-      await signInWithPopup(auth, provider);
-      router.push("/dashboard");
+      provider.setCustomParameters({ prompt: "select_account" });
+      const result = await signInWithPopup(auth, provider);
+      const role = await ensureUserProfile(result.user, "candidate");
+      await (auth as any).authStateReady?.();
+      router.replace(routeForRole(role));
     } catch (err) {
-      setError("Google sign-in failed. Try again.");
+      const errorCode = (err as { code?: string }).code;
+      if (errorCode === "auth/popup-blocked" || errorCode === "auth/popup-closed-by-user") {
+        const provider = new GoogleAuthProvider();
+        provider.setCustomParameters({ prompt: "select_account" });
+        await signInWithRedirect(auth, provider);
+        return;
+      }
+      setError(mapAuthError(err));
     } finally {
       setLoading(false);
     }
