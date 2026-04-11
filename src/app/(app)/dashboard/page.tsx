@@ -157,7 +157,11 @@ export default function DashboardPage() {
         } else {
           setRole("candidate");
         }
-        setUserSkills(data.skills ?? []);
+        const rawSkills: unknown = (data as any).skills;
+        const safeSkills = Array.isArray(rawSkills)
+          ? rawSkills.filter((s): s is string => typeof s === "string")
+          : [];
+        setUserSkills(safeSkills);
       },
       () => {
         setError("Unable to load profile.");
@@ -400,12 +404,15 @@ export default function DashboardPage() {
     const minSalaryValue = Number(String(offerMinSalary).replace(/[^0-9.]/g, "")) || 0;
     setMatchingOffers(true);
     try {
+      const safeSkills = Array.isArray(userSkills)
+        ? userSkills.filter((s): s is string => typeof s === "string")
+        : [];
       const response = await fetch("/api/ai/match", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           type: "jobOffers",
-          skills: userSkills,
+          skills: safeSkills,
           minSalary: minSalaryValue,
           offers: jobOffers,
         }),
@@ -428,7 +435,9 @@ export default function DashboardPage() {
     if (role !== "candidate") return [] as JobOffer[];
 
     const minSalaryValue = Number(String(offerMinSalary).replace(/[^0-9.]/g, "")) || 0;
-    const normalizedSkills = userSkills.map((s) => s.toLowerCase());
+    const normalizedSkills = (Array.isArray(userSkills) ? userSkills : [])
+      .filter((s): s is string => typeof s === "string")
+      .map((s) => s.toLowerCase());
 
     let offers = jobOffers.slice();
 
